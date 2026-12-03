@@ -124,10 +124,10 @@ void main() {
     expect(find.text('ҮНИЙН ДҮН'), findsOneWidget);
     expect(find.text('Netflix'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '20');
-    await tester.tap(find.widgetWithText(InkWell, 'Төлбөр нэмэх'));
+    await tester.tap(find.widgetWithText(InkWell, 'Орлого нэмэх'));
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
-    expect(find.text('\$ 2,125.03'), findsOneWidget);
+    expect(find.text('\$ 2,165.03'), findsOneWidget);
 
     clearSnackBars();
     // Төлбөр → Connect Wallet: link a card and top up 100.
@@ -157,6 +157,6 @@ void main() {
     await tester.tap(find.text('ДАРААХ'));
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
-    expect(find.text('\$ 2,225.03'), findsOneWidget);
+    expect(find.text('\$ 2,265.03'), findsOneWidget);
   });
 }

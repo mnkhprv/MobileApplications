@@ -94,7 +94,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text('${vm.payee.title} — зарлага нэмэгдлээ')),
+          SnackBar(content: Text('${vm.payee.title} — орлого нэмэгдлээ')),
         );
       Navigator.of(context).pop(true);
     }
@@ -106,7 +106,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final vm = context.watch<AddExpenseViewModel>();
 
     return SheetScaffold(
-      title: 'Төлбөр нэмэх',
+      title: 'Орлого нэмэх',
       floatingCard: true,
       showBottomNav: false,
       trailing: TopBarTrailing.dots,
@@ -377,7 +377,7 @@ class _DashedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Төлбөр нэмэх',
+      label: 'Орлого нэмэх',
       excludeSemantics: true,
       child: CustomPaint(
         painter: _DashedBorderPainter(
@@ -410,7 +410,7 @@ class _DashedButton extends StatelessWidget {
                           ),
                           SizedBox(width: 12 * s),
                           Text(
-                            'Төлбөр нэмэх',
+                            'Орлого нэмэх',
                             style: inter(
                               size: 14 * s,
                               weight: FontWeight.w500,

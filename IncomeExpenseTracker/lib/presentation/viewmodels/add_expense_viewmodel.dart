@@ -79,7 +79,7 @@ class AddExpenseViewModel extends ChangeNotifier {
           id: 'expense-${now.microsecondsSinceEpoch}',
           title: _payee.title,
           amount: amount,
-          type: TransactionType.expense,
+          type: TransactionType.income,
           // Chosen day, current time — keeps same-day entries in order.
           date: DateTime(
             _date.year,

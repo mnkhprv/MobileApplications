@@ -111,7 +111,7 @@ void main() {
       expect(await vm.save('12,50'), isTrue);
       await Future<void>.delayed(Duration.zero);
       final saved = transactions.transactions.firstWhere((t) => t.title == 'Spotify' && t.amount == 12.5);
-      expect(saved.type, TransactionType.expense);
+      expect(saved.type, TransactionType.income);
       expect(saved.date.day, 1);
     });
 
