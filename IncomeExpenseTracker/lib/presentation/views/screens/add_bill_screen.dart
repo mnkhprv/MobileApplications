@@ -3,32 +3,33 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
-import '../../../business/services/add_transaction_service.dart';
+import '../../../business/services/add_bill_service.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
-import '../../viewmodels/add_expense_viewmodel.dart';
+import '../../viewmodels/add_bill_viewmodel.dart';
 import '../widgets/sheet_scaffold.dart';
 
-/// Screen 10 — "Төлбөр нэмэх" / Add Expense (Figma frame 1:620).
-/// Opened from Wallet → Нэмэх. Saving goes through [AddExpenseViewModel] →
-/// `AddTransactionService`; Home and Wallet update through the stream.
-class AddExpenseScreen extends StatefulWidget {
-  const AddExpenseScreen({super.key});
+/// Screen 10 — "Төлбөр нэмэх" / Add Bill (Figma frame 1:620).
+/// Opened from Wallet → Төлбөр (QR). Saving goes through [AddBillViewModel] →
+/// `AddBillService` and puts the bill on the "Хүлээгдэж буй гүйлгээ" list.
+/// It is paid from there (Bill Details → Bill Payment → receipt).
+class AddBillScreen extends StatefulWidget {
+  const AddBillScreen({super.key});
 
-  static const route = '/add-expense';
+  static const route = '/add-bill';
 
   /// Route builder: the form's ViewModel lives only as long as this screen.
   static Widget create() => ChangeNotifierProvider(
     create: (context) =>
-        AddExpenseViewModel(context.read<AddTransactionService>()),
-    child: const AddExpenseScreen(),
+        AddBillViewModel(context.read<AddBillService>()),
+    child: const AddBillScreen(),
   );
 
   @override
-  State<AddExpenseScreen> createState() => _AddExpenseScreenState();
+  State<AddBillScreen> createState() => _AddBillScreenState();
 }
 
-class _AddExpenseScreenState extends State<AddExpenseScreen> {
+class _AddBillScreenState extends State<AddBillScreen> {
   final _amount = TextEditingController();
   final _amountFocus = FocusNode();
 
@@ -45,8 +46,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     super.dispose();
   }
 
-  Future<void> _pickPayee(AddExpenseViewModel vm, double s) async {
-    final picked = await showModalBottomSheet<ExpensePayee>(
+  Future<void> _pickPayee(AddBillViewModel vm, double s) async {
+    final picked = await showModalBottomSheet<BillPayee>(
       context: context,
       showDragHandle: true,
       backgroundColor: Colors.white,
@@ -54,7 +55,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            for (final p in AddExpenseViewModel.payees)
+            for (final p in AddBillViewModel.payees)
               ListTile(
                 leading: _PayeeLogo(s: s, payee: p),
                 title: Text(
@@ -73,7 +74,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (picked != null) vm.selectPayee(picked);
   }
 
-  Future<void> _pickDate(AddExpenseViewModel vm) async {
+  Future<void> _pickDate(AddBillViewModel vm) async {
     final picked = await showDatePicker(
       context: context,
       initialDate: vm.date,
@@ -83,7 +84,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (picked != null) vm.selectDate(picked);
   }
 
-  Future<void> _save(AddExpenseViewModel vm) async {
+  Future<void> _save(AddBillViewModel vm) async {
     FocusScope.of(context).unfocus();
     final messenger = ScaffoldMessenger.of(context);
     final ok = await vm.save(_amount.text);
@@ -94,7 +95,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text('${vm.payee.title} — орлого нэмэгдлээ')),
+          SnackBar(content: Text('${vm.payee.title} — ${Formatters.money(vm.saved!.total)} (НӨАТ орсон) хүлээгдэж буй төлбөрт нэмэгдлээ')),
         );
       Navigator.of(context).pop(true);
     }
@@ -103,10 +104,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     final s = MediaQuery.sizeOf(context).width / 414;
-    final vm = context.watch<AddExpenseViewModel>();
+    final vm = context.watch<AddBillViewModel>();
 
     return SheetScaffold(
-      title: 'Орлого нэмэх',
+      title: 'Төлбөр нэмэх',
       floatingCard: true,
       showBottomNav: false,
       trailing: TopBarTrailing.dots,
@@ -322,7 +323,7 @@ class _PayeeLogo extends StatelessWidget {
   const _PayeeLogo({required this.s, required this.payee});
 
   final double s;
-  final ExpensePayee payee;
+  final BillPayee payee;
 
   @override
   Widget build(BuildContext context) {
@@ -361,7 +362,7 @@ class _PayeeLogo extends StatelessWidget {
   }
 }
 
-/// Dashed "⊕ Төлбөр нэмэх" box — saves the expense.
+/// Dashed "⊕ Төлбөр нэмэх" box — adds the bill to the pending list.
 class _DashedButton extends StatelessWidget {
   const _DashedButton({
     required this.s,
@@ -377,7 +378,7 @@ class _DashedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Орлого нэмэх',
+      label: 'Төлбөр нэмэх',
       excludeSemantics: true,
       child: CustomPaint(
         painter: _DashedBorderPainter(
@@ -410,7 +411,7 @@ class _DashedButton extends StatelessWidget {
                           ),
                           SizedBox(width: 12 * s),
                           Text(
-                            'Орлого нэмэх',
+                            'Төлбөр нэмэх',
                             style: inter(
                               size: 14 * s,
                               weight: FontWeight.w500,

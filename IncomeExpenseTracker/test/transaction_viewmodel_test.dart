@@ -2,18 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:income_expense_tracker/business/services/add_transaction_service.dart';
 import 'package:income_expense_tracker/business/services/list_transactions_service.dart';
 import 'package:income_expense_tracker/domain/domain.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/in_memory_repos.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/seed.dart';
 import 'package:income_expense_tracker/presentation/core/formatters.dart';
 import 'package:income_expense_tracker/presentation/viewmodels/transaction_viewmodel.dart';
+
+import 'support/fake_firebase.dart';
 
 void main() {
   group('TransactionViewModel', () {
     late TransactionViewModel vm;
 
-    setUp(() {
-      final repo = InMemoryTransactionRepo();
-      seedDemoData(transactions: repo, bills: InMemoryBillRepo(), now: DateTime.now());
+    setUp(() async {
+      final repo = (await FakeFirebase.signedIn(now: DateTime.now())).transactions;
       vm = TransactionViewModel(ListTransactionsService(repo), AddTransactionService(repo));
     });
 

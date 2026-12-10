@@ -1,12 +1,15 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:income_expense_tracker/main.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-// Same wiring as the real app (main.dart's composition root).
+// Same wiring as the real app (main.dart's composition root), on fake
+// Firebase Auth and Firestore instead of the real project.
 Widget buildApp() => MultiProvider(
-      providers: buildDependencies(backend: Backend.inMemory),
+      providers: buildDependencies(auth: MockFirebaseAuth(), db: FakeFirebaseFirestore()),
       child: const IncomeExpenseApp(),
     );
 
@@ -44,7 +47,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Enter your email address'), findsOneWidget);
 
-    // Log in → home shows the user's name and the transaction history.
+    // Log in → a brand-new account: no history yet, everything is 0.
     await tester.enterText(find.byType(TextFormField).at(0), 'davaa@mail.mn');
     await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
     await tester.tap(find.widgetWithText(InkWell, 'Нэвтрэх'));
@@ -52,19 +55,13 @@ void main() {
 
     expect(find.text('Н.Даваа'), findsOneWidget);
     expect(find.text('Гүйлгээний Түүх'), findsOneWidget);
-    expect(find.text('Upwork'), findsOneWidget);
-    expect(find.text('+ \$ 850.00'), findsOneWidget);
-    // Totals are computed from the four seeded transactions.
-    expect(find.text('\$ 2,159.01'), findsOneWidget); // balance
-    expect(find.text('\$ 2,256.00'), findsOneWidget); // income
-    expect(find.text('\$ 96.99'), findsOneWidget); // expense
+    expect(find.text('\$ 0.00'), findsNWidgets(3)); // balance, income, expense
 
     // Wallet tab in the bottom bar → screen 6 (transactions tab).
     await tester.tap(find.bySemanticsLabel('wallet'));
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
-    expect(find.text('\$ 2,159.01'), findsOneWidget);
-    expect(find.text('Upwork'), findsOneWidget);
+    expect(find.text('\$ 0.00'), findsOneWidget);
 
     // Earlier snackbars would sit over the bottom buttons (they time out
     // after 4 s in the app; the test clock doesn't run that long).
@@ -72,7 +69,36 @@ void main() {
         tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).clearSnackBars();
     clearSnackBars();
 
-    // Screen 7 (pending bills) → tap the first bill (Youtube Premium).
+    // Нэмэх → "Түрийвч цэнэглэх": link a card and top up 100.
+    await tester.tap(find.bySemanticsLabel('Нэмэх'));
+    await tester.pumpAndSettle();
+    expect(find.text('Түрийвч цэнэглэх'), findsOneWidget);
+    final cardFields = find.byType(TextField);
+    await tester.enterText(cardFields.at(0), 'Bat Dorj');
+    await tester.enterText(cardFields.at(1), '4242424242424242');
+    await tester.enterText(cardFields.at(2), '123');
+    await tester.enterText(cardFields.at(3), '202801');
+    await tester.enterText(cardFields.at(4), '100');
+    await tester.pump();
+    expect(find.text('BAT DORJ'), findsOneWidget); // live preview
+    await tester.ensureVisible(find.text('ИЛГЭЭХ'));
+    await tester.tap(find.text('ИЛГЭЭХ'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Карт •4242'), findsOneWidget);
+
+    clearSnackBars();
+    // Аккаунт tab → pick Paypal → ДАРААХ returns to Wallet with the top-up.
+    await tester.tap(find.text('Аккаунт'));
+    await tester.pumpAndSettle();
+    expect(find.text('Түрийвчтэй холбох'), findsOneWidget);
+    await tester.tap(find.text('Paypal'));
+    await tester.tap(find.text('ДАРААХ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Түрийвч'), findsOneWidget);
+    expect(find.text('\$ 100.00'), findsOneWidget);
+
+    clearSnackBars();
+    // Screen 7 (pending bills: the account's starter bills) → Youtube Premium.
     await tester.tap(find.text('Хүлээгдэж буй гүйлгээ'));
     await tester.pumpAndSettle();
     expect(find.text('Youtube Premium'), findsOneWidget);
@@ -103,7 +129,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
     expect(find.text('Youtube Premium'), findsNothing);
-    expect(find.text('\$ 2,145.03'), findsOneWidget);
+    expect(find.text('\$ 86.02'), findsOneWidget);
 
     // The receipt was saved: tapping the payment in the history reopens it,
     // with its QR code.
@@ -118,45 +144,37 @@ void main() {
     expect(find.text('Түрийвч'), findsOneWidget);
 
     clearSnackBars();
-    // Нэмэх → Add Expense: 20 for Netflix.
-    await tester.tap(find.bySemanticsLabel('Нэмэх'));
+    // Төлбөр (QR) → "Төлбөр нэмэх": a 20 Netflix bill goes onto the pending
+    // list. Nothing is paid yet, so the balance stays the same.
+    await tester.tap(find.bySemanticsLabel('Төлбөр'));
     await tester.pumpAndSettle();
     expect(find.text('ҮНИЙН ДҮН'), findsOneWidget);
     expect(find.text('Netflix'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '20');
-    await tester.tap(find.widgetWithText(InkWell, 'Орлого нэмэх'));
+    await tester.tap(find.widgetWithText(InkWell, 'Төлбөр нэмэх'));
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
-    expect(find.text('\$ 2,165.03'), findsOneWidget);
+    expect(find.text('\$ 86.02'), findsOneWidget);
+    expect(find.text('Netflix'), findsOneWidget); // on the pending tab
+    expect(find.text('Цахилгаан'), findsOneWidget);
 
     clearSnackBars();
-    // Төлбөр → Connect Wallet: link a card and top up 100.
-    await tester.tap(find.bySemanticsLabel('Төлбөр'));
+    // Pay it from the list (due today, so it is first) → receipt.
+    await tester.tap(find.text('Төлөх').first);
     await tester.pumpAndSettle();
-    expect(find.text('Түрийвч цэнэглэх'), findsOneWidget);
-    expect(find.text('IRVAN MOSES'), findsOneWidget); // seeded card in front
-    final cardFields = find.byType(TextField);
-    await tester.enterText(cardFields.at(0), 'Bat Dorj');
-    await tester.enterText(cardFields.at(1), '4242424242424242');
-    await tester.enterText(cardFields.at(2), '123');
-    await tester.enterText(cardFields.at(3), '202801');
-    await tester.enterText(cardFields.at(4), '100');
-    await tester.pump();
-    expect(find.text('BAT DORJ'), findsOneWidget); // live preview
-    await tester.ensureVisible(find.text('ИЛГЭЭХ'));
-    await tester.tap(find.text('ИЛГЭЭХ'));
+    expect(find.text('Bill Details'), findsOneWidget);
+    expect(find.text('Netflix'), findsOneWidget);
+    expect(find.text('\$ 20.00'), findsOneWidget); // Үнэ
+    expect(find.text('\$ 2.00'), findsOneWidget); // Хураамж: 10% VAT
+    expect(find.text('\$ 22.00'), findsOneWidget); // Нийт
+    await tester.tap(find.text('Төлөх'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Карт •4242'), findsOneWidget);
-
-    clearSnackBars();
-    // Аккаунт tab → pick Paypal → ДАРААХ returns to Wallet with the top-up.
-    await tester.tap(find.text('Аккаунт'));
+    await tester.tap(find.text('Баталгаажуулах'));
     await tester.pumpAndSettle();
-    expect(find.text('Түрийвчтэй холбох'), findsOneWidget);
-    await tester.tap(find.text('Paypal'));
-    await tester.tap(find.text('ДАРААХ'));
+    expect(find.text('Амжилттай Төлөгдлөө'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Буцах'));
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
-    expect(find.text('\$ 2,265.03'), findsOneWidget);
+    expect(find.text('\$ 64.02'), findsOneWidget); // 86.02 - 22.00
   });
 }

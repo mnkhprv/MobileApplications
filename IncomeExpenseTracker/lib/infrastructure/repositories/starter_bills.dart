@@ -1,7 +1,7 @@
 import '../../domain/domain.dart';
 
 /// Bills every new account starts with, due over the next few weeks.
-/// Used by the in-memory seed and by the Firebase adapter on registration.
+/// Written to Firestore by the Firebase adapter on registration.
 List<Bill> starterBills(DateTime now) {
   DateTime inDays(int d) => DateTime(now.year, now.month, now.day + d);
   return [

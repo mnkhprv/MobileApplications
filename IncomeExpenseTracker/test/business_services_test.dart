@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:income_expense_tracker/business/services/add_bill_service.dart';
 import 'package:income_expense_tracker/business/services/add_card_service.dart';
 import 'package:income_expense_tracker/business/services/add_transaction_service.dart';
 import 'package:income_expense_tracker/business/services/connect_account_service.dart';
@@ -7,8 +8,9 @@ import 'package:income_expense_tracker/business/services/list_cards_service.dart
 import 'package:income_expense_tracker/business/services/pay_bill_service.dart';
 import 'package:income_expense_tracker/business/services/top_up_wallet_service.dart';
 import 'package:income_expense_tracker/domain/domain.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/in_memory_repos.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/seed.dart';
+import 'package:income_expense_tracker/infrastructure/repositories/firebase/firestore_repos.dart';
+
+import 'support/fake_firebase.dart';
 
 /// Business rules tested on their own — no Flutter, no ViewModels, no UI.
 void main() {
@@ -66,19 +68,17 @@ void main() {
   });
 
   group('PayBillService', () {
-    late InMemoryBillRepo bills;
-    late InMemoryTransactionRepo transactions;
-    late InMemoryWalletRepo wallet;
-    late InMemoryReceiptRepo receipts;
+    late FirestoreBillRepo bills;
+    late FirestoreTransactionRepo transactions;
+    late FirestoreReceiptRepo receipts;
     late PayBillService service;
 
-    setUp(() {
-      bills = InMemoryBillRepo();
-      transactions = InMemoryTransactionRepo();
-      wallet = InMemoryWalletRepo();
-      receipts = InMemoryReceiptRepo();
-      seedDemoData(transactions: transactions, bills: bills, wallet: wallet, now: now);
-      service = PayBillService(bills, transactions, wallet, receipts, clock: () => now);
+    setUp(() async {
+      final firebase = await FakeFirebase.signedIn(now: now);
+      bills = firebase.bills;
+      transactions = firebase.transactions;
+      receipts = firebase.receipts;
+      service = PayBillService(bills, transactions, firebase.wallet, receipts, clock: () => now);
     });
 
     test('saves the receipt and links it from the expense', () async {
@@ -118,7 +118,9 @@ void main() {
     });
 
     test('debit card needs a linked card', () async {
-      final noCards = PayBillService(bills, transactions, InMemoryWalletRepo(), receipts, clock: () => now);
+      // Another account that has not linked a card yet.
+      final noCardWallet = (await FakeFirebase.signedIn(now: now, withHistory: false)).wallet;
+      final noCards = PayBillService(bills, transactions, noCardWallet, receipts, clock: () => now);
       await expectLater(noCards.execute('bill-spotify', PaymentMethod.debitCard), throwsA(isA<DomainException>()));
       expect((await bills.findById('bill-spotify'))!.isPaid, isFalse, reason: 'nothing changes on failure');
     });
@@ -126,20 +128,21 @@ void main() {
     test('wallet needs enough balance', () async {
       // Seed balance is 2,159.01: rent (600) fits, then a huge bill does not.
       await service.execute('bill-rent', PaymentMethod.wallet);
-      bills.seed(Bill(id: 'big', title: 'Big', amount: 5000, dueDate: now, iconAsset: 'x', iconSize: 30));
+      await bills.save(Bill(id: 'big', title: 'Big', amount: 5000, dueDate: now, iconAsset: 'x', iconSize: 30));
       await expectLater(service.execute('big', PaymentMethod.wallet), throwsA(isA<DomainException>()));
       expect((await bills.findById('big'))!.isPaid, isFalse);
     });
   });
 
   group('AddCardService', () {
-    late InMemoryWalletRepo wallet;
-    late InMemoryTransactionRepo transactions;
+    late FirestoreWalletRepo wallet;
+    late FirestoreTransactionRepo transactions;
     late AddCardService service;
 
-    setUp(() {
-      wallet = InMemoryWalletRepo();
-      transactions = InMemoryTransactionRepo();
+    setUp(() async {
+      final firebase = await FakeFirebase.signedIn(now: now, withHistory: false);
+      wallet = firebase.wallet;
+      transactions = firebase.transactions;
       service = AddCardService(wallet, TopUpWalletService(wallet, transactions, clock: () => now), clock: () => now);
     });
 
@@ -153,7 +156,7 @@ void main() {
 
     test('links the card without a top-up', () async {
       final card = await add();
-      expect(await wallet.findCards(), [card]);
+      expect((await wallet.findCards()).map((c) => c.id), [card.id]);
       expect(await transactions.watchAll().first, isEmpty);
     });
 
@@ -179,7 +182,7 @@ void main() {
     });
 
     test('ListCardsService shows the newest card first', () async {
-      seedDemoData(transactions: InMemoryTransactionRepo(), bills: InMemoryBillRepo(), wallet: wallet, now: now);
+      await wallet.saveCard(PaymentCard(id: 'old', holderName: 'Irvan Moses', last4: '8075', expiryYear: 2028, expiryMonth: 1));
       final added = await add();
       expect((await ListCardsService(wallet).execute()).first.id, added.id);
     });
@@ -187,7 +190,8 @@ void main() {
 
   group('ConnectAccountService', () {
     test('remembers the chosen account', () async {
-      final service = ConnectAccountService(InMemoryWalletRepo());
+      final firebase = await FakeFirebase.signedIn(now: now, withHistory: false);
+      final service = ConnectAccountService(firebase.wallet);
       expect(await service.current(), isNull);
       await service.execute(LinkedAccountType.paypal);
       expect(await service.current(), LinkedAccountType.paypal);
@@ -195,7 +199,11 @@ void main() {
   });
 
   group('AddTransactionService', () {
-    final service = AddTransactionService(InMemoryTransactionRepo());
+    late AddTransactionService service;
+    setUp(() async {
+      final firebase = await FakeFirebase.signedIn(now: now, withHistory: false);
+      service = AddTransactionService(firebase.transactions);
+    });
     Transaction tx({String title = 'Хоол', double amount = 10}) => Transaction(
           id: 't',
           title: title,
@@ -215,6 +223,43 @@ void main() {
 
     test('accepts a valid transaction', () async {
       await service.execute(tx());
+    });
+  });
+
+  group('AddBillService', () {
+    late FirestoreBillRepo bills;
+    late AddBillService service;
+    setUp(() async {
+      bills = (await FakeFirebase.signedIn(now: now, withHistory: false)).bills;
+      service = AddBillService(bills);
+    });
+    Future<Bill> add({String title = 'Netflix', double price = 10}) => service.execute(
+          id: 'b',
+          title: title,
+          price: price,
+          dueDate: DateTime(2026, 12),
+          iconAsset: 'assets/images/transactions/netflix.png',
+          iconSize: 32,
+        );
+
+    test('a new bill shows up as pending with 10% VAT as its fee', () async {
+      final bill = await add(price: 48);
+      final pending = (await bills.findPending()).singleWhere((b) => b.id == 'b');
+      expect(pending.title, 'Netflix');
+      expect(pending.fee, 4.8);
+      expect(pending.total, closeTo(52.8, 1e-9));
+      expect(bill.fee, pending.fee);
+    });
+
+    test('VAT is rounded to cents', () {
+      expect(AddBillService.vatOn(11.99), 1.2);
+      expect(AddBillService.vatOn(0.04), 0);
+    });
+
+    test('rejects an empty title or a non-positive price', () async {
+      await expectLater(add(title: ' '), throwsA(isA<DomainException>()));
+      await expectLater(add(price: 0), throwsA(isA<DomainException>()));
+      expect(await bills.findById('b'), isNull);
     });
   });
 }

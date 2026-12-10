@@ -13,7 +13,7 @@ import '../widgets/logo_tile.dart';
 import '../widgets/segmented_tabs.dart';
 import '../widgets/sheet_scaffold.dart';
 import '../widgets/transaction_tile.dart';
-import 'add_expense_screen.dart';
+import 'add_bill_screen.dart';
 import 'bill_receipt_screen.dart';
 import 'bill_details_screen.dart';
 import 'connect_wallet_screen.dart';
@@ -23,7 +23,10 @@ import 'connect_wallet_screen.dart';
 /// Presentation layer, view only: tab and bills come from [WalletViewModel],
 /// balance and history from [TransactionViewModel].
 ///
-/// Нэмэх → Add Expense, Төлбөр → Connect Wallet, a bill → Bill Details.
+/// Нэмэх → top up the balance (Connect Wallet, "Түрийвч цэнэглэх").
+/// Төлбөр (QR) → add a bill to the pending list ("Төлбөр нэмэх").
+/// A pending bill → Bill Details → Bill Payment → receipt. Bills can only be
+/// paid from that list, and only paid bills get a receipt.
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
 
@@ -50,6 +53,15 @@ class _WalletScreenState extends State<WalletScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// "Төлбөр нэмэх": a saved bill shows up on the pending tab.
+  Future<void> _addBill() async {
+    final wallet = context.read<WalletViewModel>();
+    final added = await Navigator.of(context).pushNamed(AddBillScreen.route);
+    if (added != true || !mounted) return;
+    wallet.selectTab(WalletTab.pending);
+    await wallet.load(force: true);
+  }
+
   /// Bill flow: Bill Details → confirm → receipt. Refresh when it closes.
   Future<void> _openBill(Bill bill) async {
     await BillDetailsScreen.open(context, bill);
@@ -73,9 +85,9 @@ class _WalletScreenState extends State<WalletScreen> {
         s: s,
         balance: balance,
         wallet: wallet,
-        onAdd: () => Navigator.of(context).pushNamed(AddExpenseScreen.route),
-        onPayments: () =>
+        onTopUp: () =>
             Navigator.of(context).pushNamed(ConnectWalletScreen.route),
+        onAddBill: _addBill,
         onOpenBill: _openBill,
       ),
     );
@@ -88,16 +100,16 @@ class _Sheet extends StatelessWidget {
     required this.s,
     required this.balance,
     required this.wallet,
-    required this.onAdd,
-    required this.onPayments,
+    required this.onTopUp,
+    required this.onAddBill,
     required this.onOpenBill,
   });
 
   final double s;
   final double balance;
   final WalletViewModel wallet;
-  final VoidCallback onAdd;
-  final VoidCallback onPayments;
+  final VoidCallback onTopUp;
+  final VoidCallback onAddBill;
   final ValueChanged<Bill> onOpenBill;
 
   @override
@@ -125,12 +137,12 @@ class _Sheet extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _RoundAction(s: s, icon: 'plus', label: 'Нэмэх', onTap: onAdd),
+              _RoundAction(s: s, icon: 'plus', label: 'Нэмэх', onTap: onTopUp),
               _RoundAction(
                 s: s,
                 icon: 'qr',
                 label: 'Төлбөр',
-                onTap: onPayments,
+                onTap: onAddBill,
               ),
             ],
           ),

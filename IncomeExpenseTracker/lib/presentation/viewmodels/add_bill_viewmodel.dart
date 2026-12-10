@@ -1,47 +1,53 @@
 import 'package:flutter/foundation.dart';
 
-import '../../business/services/add_transaction_service.dart';
+import '../../business/services/add_bill_service.dart';
 import '../../domain/domain.dart';
 
 /// A payee the user can pick in "ГҮЙЛГЭЭНИЙ НЭР". Display data only.
-class ExpensePayee {
-  const ExpensePayee(this.title, this.iconAsset, this.iconSize);
+class BillPayee {
+  const BillPayee(this.title, this.iconAsset, this.iconSize);
   final String title;
   final String iconAsset;
   final double iconSize;
 }
 
-/// ViewModel for Add Expense ("Төлбөр нэмэх"): the form's state.
+/// ViewModel for "Төлбөр нэмэх" (Wallet → Төлбөр): the form's state.
+/// Saving adds a bill to the pending list; nothing is paid yet.
 /// Turning text into a number happens here (a UI concern); whether the
-/// expense is allowed is decided by [AddTransactionService].
-class AddExpenseViewModel extends ChangeNotifier {
-  AddExpenseViewModel(this._add, {DateTime Function()? clock})
+/// bill is allowed is decided by [AddBillService].
+class AddBillViewModel extends ChangeNotifier {
+  AddBillViewModel(this._add, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now {
     _date = _today();
   }
 
-  final AddTransactionService _add;
+  final AddBillService _add;
   final DateTime Function() _clock;
 
   static const payees = [
-    ExpensePayee('Netflix', 'assets/images/transactions/netflix.png', 32),
-    ExpensePayee('Youtube Premium', 'assets/images/bills/youtube.png', 35),
-    ExpensePayee('Spotify', 'assets/images/bills/spotify.png', 30),
-    ExpensePayee('Цахилгаан', 'assets/svg/wallet/lightning.svg', 28),
-    ExpensePayee('Байрны түрээс', 'assets/svg/wallet/house.svg', 30),
+    BillPayee('Netflix', 'assets/images/transactions/netflix.png', 32),
+    BillPayee('Youtube Premium', 'assets/images/bills/youtube.png', 35),
+    BillPayee('Spotify', 'assets/images/bills/spotify.png', 30),
+    BillPayee('Цахилгаан', 'assets/svg/wallet/lightning.svg', 28),
+    BillPayee('Байрны түрээс', 'assets/svg/wallet/house.svg', 30),
   ];
 
-  ExpensePayee _payee = payees.first;
+  BillPayee _payee = payees.first;
   late DateTime _date;
   bool _isSaving = false;
   String? _errorMessage;
 
-  ExpensePayee get payee => _payee;
+  BillPayee get payee => _payee;
   DateTime get date => _date;
   bool get isSaving => _isSaving;
   String? get errorMessage => _errorMessage;
 
-  void selectPayee(ExpensePayee payee) {
+  Bill? _saved;
+
+  /// The bill from the last successful [save], with VAT included.
+  Bill? get saved => _saved;
+
+  void selectPayee(BillPayee payee) {
     _payee = payee;
     notifyListeners();
   }
@@ -74,24 +80,13 @@ class AddExpenseViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final now = _clock();
-      await _add.execute(
-        Transaction(
-          id: 'expense-${now.microsecondsSinceEpoch}',
-          title: _payee.title,
-          amount: amount,
-          type: TransactionType.income,
-          // Chosen day, current time — keeps same-day entries in order.
-          date: DateTime(
-            _date.year,
-            _date.month,
-            _date.day,
-            now.hour,
-            now.minute,
-            now.second,
-          ),
-          iconAsset: _payee.iconAsset,
-          iconSize: _payee.iconSize,
-        ),
+      _saved = await _add.execute(
+        id: 'bill-${now.microsecondsSinceEpoch}',
+        title: _payee.title,
+        price: amount,
+        dueDate: _date,
+        iconAsset: _payee.iconAsset,
+        iconSize: _payee.iconSize,
       );
       return true;
     } on DomainException catch (e) {

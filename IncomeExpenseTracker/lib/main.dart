@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
+import 'business/services/add_bill_service.dart';
 import 'business/services/add_card_service.dart';
 import 'business/services/add_transaction_service.dart';
 import 'business/services/connect_account_service.dart';
@@ -20,13 +21,11 @@ import 'domain/domain.dart';
 import 'firebase_options.dart';
 import 'infrastructure/repositories/firebase/firebase_auth_repo.dart';
 import 'infrastructure/repositories/firebase/firestore_repos.dart';
-import 'infrastructure/repositories/in_memory/in_memory_repos.dart';
-import 'infrastructure/repositories/in_memory/seed.dart';
 import 'presentation/core/theme.dart';
 import 'presentation/viewmodels/auth_viewmodel.dart';
 import 'presentation/viewmodels/transaction_viewmodel.dart';
 import 'presentation/viewmodels/wallet_viewmodel.dart';
-import 'presentation/views/screens/add_expense_screen.dart';
+import 'presentation/views/screens/add_bill_screen.dart';
 import 'presentation/views/screens/connect_wallet_screen.dart';
 import 'presentation/views/screens/home_screen.dart';
 import 'presentation/views/screens/login_screen.dart';
@@ -54,60 +53,36 @@ Future<void> main() async {
   );
 }
 
-/// Which adapters to plug into the ports.
-/// The app uses Firebase; tests and offline demos use memory.
-enum Backend { firebase, inMemory }
-
 /// Composition root — the only place that knows every layer.
 /// Same steps, in the same order, as `main.ts` in the course's library system.
 ///
-/// Switching [backend] swaps *only* step 1. Steps 3 and 4 are identical for
-/// both, because services and ViewModels depend on ports, not on Firebase.
+/// All data lives in Firebase (Auth + Cloud Firestore). Tests pass fake
+/// [auth] and [db] instances; the app uses the real ones.
 List<SingleChildWidget> buildDependencies({
-  Backend backend = Backend.firebase,
+  fb.FirebaseAuth? auth,
+  FirebaseFirestore? db,
   DateTime Function()? clock,
 }) {
   final now = clock ?? DateTime.now;
+  final firebaseAuth = auth ?? fb.FirebaseAuth.instance;
+  final firestore = db ?? FirebaseFirestore.instance;
 
-  // 1. Infrastructure (adapters for the domain ports)
-  final AuthRepo authRepo;
-  final TransactionRepo transactionRepo;
-  final BillRepo billRepo;
-  final WalletRepo walletRepo;
-  final ReceiptRepo receiptRepo;
-  switch (backend) {
-    case Backend.firebase:
-      final auth = fb.FirebaseAuth.instance;
-      final db = FirebaseFirestore.instance;
-      authRepo = FirebaseAuthRepo(auth, db, clock: now);
-      transactionRepo = FirestoreTransactionRepo(db, auth);
-      billRepo = FirestoreBillRepo(db, auth);
-      walletRepo = FirestoreWalletRepo(db, auth);
-      receiptRepo = FirestoreReceiptRepo(db, auth);
-    case Backend.inMemory:
-      final transactions = InMemoryTransactionRepo();
-      final bills = InMemoryBillRepo();
-      final wallet = InMemoryWalletRepo();
-      // 2. Seed data (Firebase accounts get their starter bills on sign-up)
-      seedDemoData(
-        transactions: transactions,
-        bills: bills,
-        wallet: wallet,
-        now: now(),
-      );
-      authRepo = InMemoryAuthRepo();
-      transactionRepo = transactions;
-      billRepo = bills;
-      walletRepo = wallet;
-      receiptRepo = InMemoryReceiptRepo();
-  }
+  // 1. Infrastructure (Firebase adapters for the domain ports).
+  // New accounts get their starter bills on sign-up (FirebaseAuthRepo).
+  final AuthRepo authRepo = FirebaseAuthRepo(firebaseAuth, firestore, clock: now);
+  final TransactionRepo transactionRepo =
+      FirestoreTransactionRepo(firestore, firebaseAuth);
+  final BillRepo billRepo = FirestoreBillRepo(firestore, firebaseAuth);
+  final WalletRepo walletRepo = FirestoreWalletRepo(firestore, firebaseAuth);
+  final ReceiptRepo receiptRepo = FirestoreReceiptRepo(firestore, firebaseAuth);
 
-  // 3. Business layer (use cases)
+  // 2. Business layer (use cases)
   final register = RegisterService(authRepo);
   final login = LoginService(authRepo);
   final listTransactions = ListTransactionsService(transactionRepo);
   final addTransaction = AddTransactionService(transactionRepo);
   final listPendingBills = ListPendingBillsService(billRepo);
+  final addBill = AddBillService(billRepo);
   final payBill = PayBillService(
     billRepo,
     transactionRepo,
@@ -121,7 +96,7 @@ List<SingleChildWidget> buildDependencies({
   final addCard = AddCardService(walletRepo, topUp, clock: now);
   final connectAccount = ConnectAccountService(walletRepo);
 
-  // 4. Presentation layer
+  // 3. Presentation layer
   return [
     // App-wide ViewModels the screens watch.
     ChangeNotifierProvider(create: (_) => AuthViewModel(register, login)),
@@ -130,8 +105,8 @@ List<SingleChildWidget> buildDependencies({
     ),
     ChangeNotifierProvider(create: (_) => WalletViewModel(listPendingBills)),
     // Use cases for flows that create their own short-lived ViewModel
-    // (Add Expense, Connect Wallet, the bill flow, receipts).
-    Provider.value(value: addTransaction),
+    // (Add Bill, Connect Wallet, the bill flow, receipts).
+    Provider.value(value: addBill),
     Provider.value(value: payBill),
     Provider.value(value: getReceipt),
     Provider.value(value: topUp),
@@ -142,8 +117,6 @@ List<SingleChildWidget> buildDependencies({
 }
 
 /// Хувь хүний орлого, зарлагыг хянах апп.
-/// Splash → Onboarding → Register → Login → Home → Wallet →
-/// Add Expense / Connect Wallet / Bill Details → Bill Payment.
 class IncomeExpenseApp extends StatelessWidget {
   const IncomeExpenseApp({super.key});
 
@@ -161,7 +134,7 @@ class IncomeExpenseApp extends StatelessWidget {
         LoginScreen.route: (_) => const LoginScreen(),
         HomeScreen.route: (_) => const HomeScreen(),
         WalletScreen.route: (_) => const WalletScreen(),
-        AddExpenseScreen.route: (_) => AddExpenseScreen.create(),
+        AddBillScreen.route: (_) => AddBillScreen.create(),
         ConnectWalletScreen.route: (_) => ConnectWalletScreen.create(),
       },
     );

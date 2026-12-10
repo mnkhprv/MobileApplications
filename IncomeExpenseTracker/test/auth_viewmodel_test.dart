@@ -1,16 +1,22 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:income_expense_tracker/business/services/login_service.dart';
 import 'package:income_expense_tracker/business/services/register_service.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/in_memory_repos.dart';
+import 'package:income_expense_tracker/infrastructure/repositories/firebase/firebase_auth_repo.dart';
 import 'package:income_expense_tracker/presentation/viewmodels/auth_viewmodel.dart';
+import 'package:mock_exceptions/mock_exceptions.dart';
 
 void main() {
   late AuthViewModel vm;
 
-  late InMemoryAuthRepo auth;
+  late MockFirebaseAuth firebaseAuth;
+  late FirebaseAuthRepo auth;
 
   setUp(() {
-    auth = InMemoryAuthRepo();
+    firebaseAuth = MockFirebaseAuth();
+    auth = FirebaseAuthRepo(firebaseAuth, FakeFirebaseFirestore());
     vm = AuthViewModel(RegisterService(auth), LoginService(auth));
   });
 
@@ -25,6 +31,10 @@ void main() {
 
   test('wrong password sets an error', () async {
     await vm.register(fullName: 'Бат', email: 'bat@mail.mn', password: 'secret1');
+    // Firebase answers a wrong password with `invalid-credential`.
+    whenCalling(Invocation.method(#signInWithEmailAndPassword, null))
+        .on(firebaseAuth)
+        .thenThrow(FirebaseAuthException(code: 'invalid-credential'));
     expect(await vm.login(email: 'bat@mail.mn', password: 'wrong12'), isFalse);
     expect(vm.isLoggedIn, isFalse);
     expect(vm.errorMessage, 'Имэйл эсвэл нууц үг буруу байна');
@@ -32,6 +42,9 @@ void main() {
 
   test('duplicate email is rejected', () async {
     await vm.register(fullName: 'Бат', email: 'bat@mail.mn', password: 'secret1');
+    whenCalling(Invocation.method(#createUserWithEmailAndPassword, null))
+        .on(firebaseAuth)
+        .thenThrow(FirebaseAuthException(code: 'email-already-in-use'));
     expect(await vm.register(fullName: 'Болд', email: 'bat@mail.mn', password: 'secret2'), isFalse);
     expect(vm.errorMessage, 'Энэ имэйлээр бүртгэл үүссэн байна');
   });

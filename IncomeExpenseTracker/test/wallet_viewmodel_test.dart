@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:income_expense_tracker/business/services/add_bill_service.dart';
 import 'package:income_expense_tracker/business/services/add_card_service.dart';
 import 'package:income_expense_tracker/business/services/add_transaction_service.dart';
 import 'package:income_expense_tracker/business/services/connect_account_service.dart';
@@ -8,30 +9,31 @@ import 'package:income_expense_tracker/business/services/list_transactions_servi
 import 'package:income_expense_tracker/business/services/pay_bill_service.dart';
 import 'package:income_expense_tracker/business/services/top_up_wallet_service.dart';
 import 'package:income_expense_tracker/domain/domain.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/in_memory_repos.dart';
-import 'package:income_expense_tracker/infrastructure/repositories/in_memory/seed.dart';
-import 'package:income_expense_tracker/presentation/viewmodels/add_expense_viewmodel.dart';
+import 'package:income_expense_tracker/infrastructure/repositories/firebase/firestore_repos.dart';
+import 'package:income_expense_tracker/presentation/viewmodels/add_bill_viewmodel.dart';
 import 'package:income_expense_tracker/presentation/viewmodels/bill_payment_viewmodel.dart';
 import 'package:income_expense_tracker/presentation/viewmodels/connect_wallet_viewmodel.dart';
 import 'package:income_expense_tracker/presentation/viewmodels/transaction_viewmodel.dart';
 import 'package:income_expense_tracker/presentation/viewmodels/wallet_viewmodel.dart';
 
+import 'support/fake_firebase.dart';
+
 /// ViewModels for the Wallet area. Each one is built from real services and
 /// in-memory repos — the same wiring as main.dart, minus the UI.
 void main() {
   final now = DateTime(2026, 11, 19, 8, 15);
-  late InMemoryTransactionRepo transactionRepo;
-  late InMemoryBillRepo billRepo;
-  late InMemoryWalletRepo walletRepo;
-  late InMemoryReceiptRepo receiptRepo;
+  late FirestoreTransactionRepo transactionRepo;
+  late FirestoreBillRepo billRepo;
+  late FirestoreWalletRepo walletRepo;
+  late FirestoreReceiptRepo receiptRepo;
   late TransactionViewModel transactions;
 
   setUp(() async {
-    transactionRepo = InMemoryTransactionRepo();
-    billRepo = InMemoryBillRepo();
-    walletRepo = InMemoryWalletRepo();
-    receiptRepo = InMemoryReceiptRepo();
-    seedDemoData(transactions: transactionRepo, bills: billRepo, wallet: walletRepo, now: now);
+    final firebase = await FakeFirebase.signedIn(now: now);
+    transactionRepo = firebase.transactions;
+    billRepo = firebase.bills;
+    walletRepo = firebase.wallet;
+    receiptRepo = firebase.receipts;
     transactions = TransactionViewModel(
       ListTransactionsService(transactionRepo),
       AddTransactionService(transactionRepo),
@@ -92,7 +94,7 @@ void main() {
 
     test('a refused payment sets an error and no receipt', () async {
       final noCards = BillPaymentViewModel(
-        PayBillService(billRepo, transactionRepo, InMemoryWalletRepo(), receiptRepo),
+        PayBillService(billRepo, transactionRepo, (await FakeFirebase.signedIn(now: now, withHistory: false)).wallet, receiptRepo),
         (await billRepo.findById('bill-spotify'))!,
       );
       expect(await noCards.pay(), isFalse);
@@ -101,18 +103,24 @@ void main() {
     });
   });
 
-  group('AddExpenseViewModel', () {
-    late AddExpenseViewModel vm;
-    setUp(() => vm = AddExpenseViewModel(AddTransactionService(transactionRepo), clock: () => now));
+  group('AddBillViewModel', () {
+    late AddBillViewModel vm;
+    setUp(() => vm = AddBillViewModel(AddBillService(billRepo), clock: () => now));
 
-    test('saves the chosen payee, amount and date', () async {
-      vm.selectPayee(AddExpenseViewModel.payees[2]); // Spotify
-      vm.selectDate(DateTime(2026, 11, 1));
+    test('adds the bill to the pending list without touching the balance', () async {
+      final before = transactions.balance;
+      vm.selectPayee(AddBillViewModel.payees[0]); // Netflix
+      vm.selectDate(DateTime(2026, 11, 20));
       expect(await vm.save('12,50'), isTrue);
+      final pending = await ListPendingBillsService(billRepo).execute();
+      final saved = pending.firstWhere((b) => b.title == 'Netflix');
+      expect(saved.amount, 12.5);
+      expect(saved.fee, 1.25); // 10% VAT
+      expect(vm.saved!.total, 13.75);
+      expect(saved.isPaid, isFalse);
+      expect(saved.dueDate, DateTime(2026, 11, 20));
       await Future<void>.delayed(Duration.zero);
-      final saved = transactions.transactions.firstWhere((t) => t.title == 'Spotify' && t.amount == 12.5);
-      expect(saved.type, TransactionType.income);
-      expect(saved.date.day, 1);
+      expect(transactions.balance, before);
     });
 
     test('empty or zero amounts are refused with a message', () async {

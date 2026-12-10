@@ -1,7 +1,7 @@
 import '../entity/user.dart';
 
-/// Port: who the user is. Adapters: Firebase Auth (the app) and an
-/// in-memory version (tests). Failures are thrown as `DomainException`
+/// Port: who the user is. Adapter: Firebase Auth (tests use a mocked
+/// FirebaseAuth). Failures are thrown as `DomainException`
 /// with a message the user can read.
 abstract class AuthRepo {
   /// Creates the account. The user is NOT left signed in — they log in next,

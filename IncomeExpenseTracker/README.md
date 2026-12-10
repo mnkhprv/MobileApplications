@@ -25,7 +25,7 @@ lib/
 ├── main.dart                 → MultiProvider (ViewModel-уудыг үүсгэнэ), routes
 ├── core/                     → theme (өнгө, фонт), validators, formatters
 ├── models/                   → Model: өгөгдөл (User, Transaction)
-├── services/                 → Өгөгдөл хадгалах (AuthService, TransactionService; одоо санах ойд)
+├── infrastructure/           → Firebase Auth + Cloud Firestore adapter-ууд (бүх өгөгдөл users/{uid}/... доор)
 ├── viewmodels/               → ViewModel: төлөв + логик (AuthViewModel, TransactionViewModel)
 └── views/
     ├── screens/              → View: зөвхөн UI (Splash, Onboarding, Register, Login, Home)
@@ -35,7 +35,7 @@ lib/
 - **View** товч дарахад `context.read<AuthViewModel>().login(...)` дуудна.
 - **ViewModel** логикоо гүйцэтгээд `notifyListeners()` дуудна.
 - **View** `context.select / watch`-аар өөрчлөлтийг сонсож дахин зурна (жишээ нь ачаалж буй spinner).
-- **Service** нь interface тул дараа нь өгөгдлийн сан (sqflite, Firebase) руу дэлгэц өөрчлөхгүйгээр шилжиж болно.
+- Бүх өгөгдөл Firebase-д хадгалагдана (Auth, Firestore). Тестүүд `fake_cloud_firestore`, `firebase_auth_mocks` ашиглана.
 
 ## Ажиллуулах
 
