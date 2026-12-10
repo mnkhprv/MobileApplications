@@ -5,7 +5,9 @@ import 'package:income_expense_tracker/business/services/add_transaction_service
 import 'package:income_expense_tracker/business/services/connect_account_service.dart';
 import 'package:income_expense_tracker/business/services/get_receipt_service.dart';
 import 'package:income_expense_tracker/business/services/list_cards_service.dart';
+import 'package:income_expense_tracker/business/services/login_service.dart';
 import 'package:income_expense_tracker/business/services/pay_bill_service.dart';
+import 'package:income_expense_tracker/business/services/register_service.dart';
 import 'package:income_expense_tracker/business/services/top_up_wallet_service.dart';
 import 'package:income_expense_tracker/domain/domain.dart';
 import 'package:income_expense_tracker/infrastructure/repositories/firebase/firestore_repos.dart';
@@ -78,11 +80,11 @@ void main() {
       bills = firebase.bills;
       transactions = firebase.transactions;
       receipts = firebase.receipts;
-      service = PayBillService(bills, transactions, firebase.wallet, receipts, clock: () => now);
+      service = PayBillService(bills, transactions, receipts, clock: () => now);
     });
 
     test('saves the receipt and links it from the expense', () async {
-      final receipt = await service.execute('bill-youtube', PaymentMethod.debitCard);
+      final receipt = await service.execute('bill-youtube', PaymentMethod.wallet);
       expect((await GetReceiptService(receipts).execute(receipt.number)).total, closeTo(13.98, 1e-9));
       final expense = (await transactions.watchAll().first).firstWhere((t) => t.receiptNumber == receipt.number);
       expect(expense.kind, TransactionKind.billPayment);
@@ -93,9 +95,9 @@ void main() {
     });
 
     test('returns a receipt and records the total as an expense', () async {
-      final receipt = await service.execute('bill-youtube', PaymentMethod.debitCard);
+      final receipt = await service.execute('bill-youtube', PaymentMethod.wallet);
       expect(receipt.billTitle, 'Youtube Premium');
-      expect(receipt.method, PaymentMethod.debitCard);
+      expect(receipt.method, PaymentMethod.wallet);
       expect(receipt.paidAt, now);
       expect(receipt.price, 11.99);
       expect(receipt.fee, 1.99);
@@ -109,20 +111,39 @@ void main() {
     });
 
     test('refuses to pay the same bill twice', () async {
-      await service.execute('bill-spotify', PaymentMethod.debitCard);
-      expect(() => service.execute('bill-spotify', PaymentMethod.debitCard), throwsA(isA<DomainException>()));
+      await service.execute('bill-spotify', PaymentMethod.wallet);
+      expect(() => service.execute('bill-spotify', PaymentMethod.wallet), throwsA(isA<DomainException>()));
     });
 
     test('refuses an unknown bill', () {
-      expect(() => service.execute('nope', PaymentMethod.debitCard), throwsA(isA<DomainException>()));
+      expect(() => service.execute('nope', PaymentMethod.wallet), throwsA(isA<DomainException>()));
     });
 
-    test('debit card needs a linked card', () async {
-      // Another account that has not linked a card yet.
-      final noCardWallet = (await FakeFirebase.signedIn(now: now, withHistory: false)).wallet;
-      final noCards = PayBillService(bills, transactions, noCardWallet, receipts, clock: () => now);
-      await expectLater(noCards.execute('bill-spotify', PaymentMethod.debitCard), throwsA(isA<DomainException>()));
+    test('debit card is refused and nothing changes', () async {
+      await expectLater(
+        service.execute('bill-spotify', PaymentMethod.debitCard),
+        throwsA(isA<DomainException>().having((e) => e.message, 'message', PayBillService.debitCardRefused)),
+      );
       expect((await bills.findById('bill-spotify'))!.isPaid, isFalse, reason: 'nothing changes on failure');
+      expect(await transactions.watchAll().first, hasLength(4), reason: 'no expense recorded');
+    });
+
+    test('a bill larger than the balance is refused', () async {
+      // Seed balance is 2,159.01.
+      await bills.save(Bill(id: 'big', title: 'Big', amount: 5000, dueDate: now, iconAsset: 'x', iconSize: 30));
+      await expectLater(
+        service.execute('big', PaymentMethod.wallet),
+        throwsA(isA<DomainException>().having((e) => e.message, 'message', contains('Үлдэгдэл хүрэлцэхгүй'))),
+      );
+      expect((await bills.findById('big'))!.isPaid, isFalse);
+      final balance = (await transactions.watchAll().first).fold<double>(0, (sum, t) => sum + t.signedAmount);
+      expect(balance, closeTo(2159.01, 1e-9), reason: 'nothing is charged');
+    });
+
+    test('paying exactly the whole balance is allowed', () async {
+      await bills.save(Bill(id: 'all', title: 'All', amount: 2159, fee: 0.01, dueDate: now, iconAsset: 'x', iconSize: 30));
+      await service.execute('all', PaymentMethod.wallet);
+      expect((await bills.findById('all'))!.isPaid, isTrue);
     });
 
     test('wallet needs enough balance', () async {
@@ -174,6 +195,15 @@ void main() {
       final card = await add();
       await expectLater(topUp.execute(cardId: card.id, amount: -1), throwsA(isA<DomainException>()));
       expect((await topUp.execute(cardId: card.id, amount: 25)).title, contains('4242'));
+    });
+
+    test('the same card cannot be linked twice, and a top-up has a limit', () async {
+      await add();
+      await expectLater(add(), throwsA(isA<DomainException>().having((e) => e.message, 'message', contains('аль хэдийн'))));
+      expect(await wallet.findCards(), hasLength(1));
+      final card = (await wallet.findCards()).single;
+      final topUp = TopUpWalletService(wallet, transactions, clock: () => now);
+      await expectLater(topUp.execute(cardId: card.id, amount: 20000), throwsA(isA<DomainException>()));
     });
 
     test('rejects a zero top-up and saves nothing', () async {
@@ -231,13 +261,13 @@ void main() {
     late AddBillService service;
     setUp(() async {
       bills = (await FakeFirebase.signedIn(now: now, withHistory: false)).bills;
-      service = AddBillService(bills);
+      service = AddBillService(bills, clock: () => now);
     });
-    Future<Bill> add({String title = 'Netflix', double price = 10}) => service.execute(
+    Future<Bill> add({String title = 'Netflix', double price = 10, DateTime? due}) => service.execute(
           id: 'b',
           title: title,
           price: price,
-          dueDate: DateTime(2026, 12),
+          dueDate: due ?? DateTime(2026, 12),
           iconAsset: 'assets/images/transactions/netflix.png',
           iconSize: 32,
         );
@@ -260,6 +290,80 @@ void main() {
       await expectLater(add(title: ' '), throwsA(isA<DomainException>()));
       await expectLater(add(price: 0), throwsA(isA<DomainException>()));
       expect(await bills.findById('b'), isNull);
+    });
+
+    test('rejects a past or far-future due date, a huge price and fractions of a cent', () async {
+      await expectLater(add(due: DateTime(2026, 11, 18)), throwsA(isA<DomainException>()));
+      await expectLater(add(due: DateTime(2032)), throwsA(isA<DomainException>()));
+      await expectLater(add(price: 1000000.01), throwsA(isA<DomainException>()));
+      await expectLater(add(price: 9.999), throwsA(isA<DomainException>()));
+      await expectLater(add(title: 'x' * 41), throwsA(isA<DomainException>()));
+      expect(await bills.findById('b'), isNull);
+      await add(due: DateTime(2026, 11, 19)); // due today is fine
+    });
+  });
+
+  group('InputRules', () {
+    String? message(void Function() rule) {
+      try {
+        rule();
+        return null;
+      } on DomainException catch (e) {
+        return e.message;
+      }
+    }
+
+    test('names: letters of any alphabet, 2–50 characters', () {
+      expect(message(() => InputRules.fullName('Н.Даваа')), isNull);
+      expect(message(() => InputRules.fullName("Mary-Ann O'Neil")), isNull);
+      expect(message(() => InputRules.fullName(' ')), 'Нэрээ оруулна уу');
+      expect(message(() => InputRules.fullName('Б')), isNotNull);
+      expect(message(() => InputRules.fullName('Bat123')), isNotNull);
+      expect(message(() => InputRules.fullName('a' * 51)), isNotNull);
+    });
+
+    test('e-mail format', () {
+      expect(message(() => InputRules.email(' bat@mail.mn ')), isNull);
+      for (final bad in ['bat', 'bat@', 'bat@mail', 'bat @mail.mn', 'bat@mail.m']) {
+        expect(message(() => InputRules.email(bad)), 'Имэйл хаяг буруу байна', reason: bad);
+      }
+    });
+
+    test('new passwords need 6–64 characters, a letter and a digit', () {
+      expect(message(() => InputRules.newPassword('secret1')), isNull);
+      expect(message(() => InputRules.newPassword('abc12')), 'Нууц үг хамгийн багадаа 6 тэмдэгт');
+      expect(message(() => InputRules.newPassword('secrets')), isNotNull);
+      expect(message(() => InputRules.newPassword('1234567')), isNotNull);
+      expect(message(() => InputRules.newPassword(' secret1')), isNotNull);
+      expect(message(() => InputRules.newPassword('a1' * 33)), isNotNull);
+    });
+
+    test('amounts: positive, whole cents, under the limit', () {
+      expect(message(() => InputRules.amount(0.01)), isNull);
+      expect(message(() => InputRules.amount(1000000)), isNull);
+      expect(message(() => InputRules.amount(0)), isNotNull);
+      expect(message(() => InputRules.amount(double.nan)), isNotNull);
+      expect(message(() => InputRules.amount(1.005)), isNotNull);
+      expect(message(() => InputRules.topUp(10000)), isNull);
+      expect(message(() => InputRules.topUp(10000.01)), isNotNull);
+    });
+  });
+
+  group('Login and register rules run before Firebase', () {
+    test('LoginService refuses a malformed e-mail or an empty password', () async {
+      final firebase = await FakeFirebase.signedIn(now: now, withHistory: false);
+      final login = LoginService(firebase.authRepo);
+      await expectLater(login.execute(email: 'bat', password: 'secret1'), throwsA(isA<DomainException>()));
+      await expectLater(login.execute(email: 'bat@mail.mn', password: ''), throwsA(isA<DomainException>()));
+    });
+
+    test('RegisterService refuses a weak password or a bad e-mail', () async {
+      final firebase = await FakeFirebase.signedIn(now: now, withHistory: false);
+      final register = RegisterService(firebase.authRepo);
+      await expectLater(
+          register.execute(fullName: 'Болд', email: 'bold@mail.mn', password: 'password'), throwsA(isA<DomainException>()));
+      await expectLater(
+          register.execute(fullName: 'Болд', email: 'bold@', password: 'secret1'), throwsA(isA<DomainException>()));
     });
   });
 }

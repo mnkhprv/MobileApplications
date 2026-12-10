@@ -1,7 +1,8 @@
 import '../../domain/domain.dart';
 
 /// Use case: top the wallet up from a linked card ("Түрийвч цэнэглэх").
-/// Rules: the amount is positive and the card is linked to this wallet.
+/// Rules: the amount is positive, at most $10,000 and in whole cents
+/// ([InputRules.topUp]), and the card is linked to this wallet.
 /// The top-up is saved as an income transaction of kind [TransactionKind.topUp],
 /// so the balance goes up everywhere.
 class TopUpWalletService {
@@ -19,9 +20,7 @@ class TopUpWalletService {
     required String cardId,
     required double amount,
   }) async {
-    if (amount <= 0) {
-      throw const DomainException('Цэнэглэх дүн 0-ээс их байх ёстой');
-    }
+    InputRules.topUp(amount);
     final card = (await _wallet.findCards())
         .where((c) => c.id == cardId)
         .firstOrNull;

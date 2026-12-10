@@ -6,17 +6,21 @@ import '../../domain/domain.dart';
 /// bill is paid from the pending list ([PayBillService]), which also creates
 /// the receipt.
 ///
-/// Rules:
-/// - needs a title and a positive price;
+/// Rules ([InputRules]):
+/// - a title of at most 40 characters;
+/// - a price above 0, at most $1,000,000, in whole cents;
+/// - a due date from today up to 5 years ahead;
 /// - 10% VAT (НӨАТ) is added on top as the fee ("Хураамж"), so Bill Details,
 ///   the payment and the receipt show Үнэ + Хураамж = Нийт like the design.
 class AddBillService {
-  AddBillService(this._bills);
+  AddBillService(this._bills, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   /// НӨАТ — Mongolia's standard VAT rate.
   static const vatRate = 0.10;
 
   final BillRepo _bills;
+  final DateTime Function() _clock;
 
   /// VAT on [price], rounded to cents.
   static double vatOn(double price) => (price * vatRate * 100).round() / 100;
@@ -30,15 +34,12 @@ class AddBillService {
     required String iconAsset,
     required double iconSize,
   }) async {
-    if (title.trim().isEmpty) {
-      throw const DomainException('Гүйлгээний нэр оруулна уу');
-    }
-    if (price <= 0) {
-      throw const DomainException('Дүн 0-ээс их байх ёстой');
-    }
+    InputRules.title(title);
+    InputRules.amount(price);
+    InputRules.dueDate(dueDate, _clock());
     final bill = Bill(
       id: id,
-      title: title,
+      title: title.trim(),
       amount: price,
       fee: vatOn(price),
       dueDate: dueDate,

@@ -82,11 +82,10 @@ List<SingleChildWidget> buildDependencies({
   final listTransactions = ListTransactionsService(transactionRepo);
   final addTransaction = AddTransactionService(transactionRepo);
   final listPendingBills = ListPendingBillsService(billRepo);
-  final addBill = AddBillService(billRepo);
+  final addBill = AddBillService(billRepo, clock: now);
   final payBill = PayBillService(
     billRepo,
     transactionRepo,
-    walletRepo,
     receiptRepo,
     clock: now,
   );

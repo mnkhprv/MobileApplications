@@ -56,7 +56,7 @@ void main() {
     test('loads pending bills soonest first and refreshes after a payment', () async {
       await vm.load();
       expect(vm.pendingBills.map((b) => b.title), ['Youtube Premium', 'Цахилгаан', 'Байрны түрээс', 'Spotify']);
-      await PayBillService(billRepo, transactionRepo, walletRepo, receiptRepo).execute('bill-rent', PaymentMethod.debitCard);
+      await PayBillService(billRepo, transactionRepo, receiptRepo).execute('bill-rent', PaymentMethod.wallet);
       await vm.load(force: true);
       expect(vm.pendingBills.map((b) => b.id), isNot(contains('bill-rent')));
     });
@@ -67,12 +67,13 @@ void main() {
 
     setUp(() async {
       final bill = (await billRepo.findById('bill-youtube'))!;
-      vm = BillPaymentViewModel(PayBillService(billRepo, transactionRepo, walletRepo, receiptRepo, clock: () => now), bill);
+      vm = BillPaymentViewModel(PayBillService(billRepo, transactionRepo, receiptRepo, clock: () => now), bill);
     });
 
-    test('defaults to debit card and pays, updating the balance elsewhere', () async {
+    test('defaults to the wallet and pays, updating the balance elsewhere', () async {
       final before = transactions.balance;
-      expect(vm.method, PaymentMethod.debitCard);
+      expect(vm.method, PaymentMethod.wallet);
+      expect(vm.methodError, isNull);
 
       final future = vm.pay();
       expect(vm.isPaying, isTrue);
@@ -92,20 +93,19 @@ void main() {
       expect(vm.receipt!.method, PaymentMethod.wallet);
     });
 
-    test('a refused payment sets an error and no receipt', () async {
-      final noCards = BillPaymentViewModel(
-        PayBillService(billRepo, transactionRepo, (await FakeFirebase.signedIn(now: now, withHistory: false)).wallet, receiptRepo),
-        (await billRepo.findById('bill-spotify'))!,
-      );
-      expect(await noCards.pay(), isFalse);
-      expect(noCards.errorMessage, isNotNull);
-      expect(noCards.receipt, isNull);
+    test('choosing debit card is refused with a message and no receipt', () async {
+      vm.selectMethod(PaymentMethod.debitCard);
+      expect(vm.methodError, PayBillService.debitCardRefused);
+      expect(await vm.pay(), isFalse);
+      expect(vm.errorMessage, PayBillService.debitCardRefused);
+      expect(vm.receipt, isNull);
+      expect((await billRepo.findById('bill-youtube'))!.isPaid, isFalse);
     });
   });
 
   group('AddBillViewModel', () {
     late AddBillViewModel vm;
-    setUp(() => vm = AddBillViewModel(AddBillService(billRepo), clock: () => now));
+    setUp(() => vm = AddBillViewModel(AddBillService(billRepo, clock: () => now), clock: () => now));
 
     test('adds the bill to the pending list without touching the balance', () async {
       final before = transactions.balance;

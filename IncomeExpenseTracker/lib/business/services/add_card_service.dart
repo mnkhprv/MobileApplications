@@ -8,7 +8,8 @@ import 'top_up_wallet_service.dart';
 /// [PaymentCard.create]. The top-up rules belong to [TopUpWalletService],
 /// which this service reuses — like `TaskService` uses `StudentService` in
 /// the course. The top-up amount is checked *before* the card is saved, so a
-/// bad amount leaves nothing half-done.
+/// bad amount leaves nothing half-done. The same card (last 4 digits and
+/// expiry) cannot be linked twice.
 class AddCardService {
   AddCardService(this._wallet, this._topUp, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -33,8 +34,16 @@ class AddCardService {
       expiry: expiry,
       now: now,
     );
-    if (topUp != null && topUp <= 0) {
-      throw const DomainException('Цэнэглэх дүн 0-ээс их байх ёстой');
+    if (topUp != null) InputRules.topUp(topUp);
+
+    final linked = await _wallet.findCards();
+    if (linked.any(
+      (c) =>
+          c.last4 == card.last4 &&
+          c.expiryYear == card.expiryYear &&
+          c.expiryMonth == card.expiryMonth,
+    )) {
+      throw const DomainException('Энэ карт аль хэдийн холбогдсон байна');
     }
 
     await _wallet.saveCard(card);

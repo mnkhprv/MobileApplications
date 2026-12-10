@@ -8,12 +8,8 @@ class AddTransactionService {
   final TransactionRepo _transactions;
 
   Future<void> execute(Transaction transaction) async {
-    if (transaction.title.trim().isEmpty) {
-      throw const DomainException('Гарчиг оруулна уу');
-    }
-    if (transaction.amount <= 0) {
-      throw const DomainException('Дүн 0-ээс их байх ёстой');
-    }
+    InputRules.title(transaction.title);
+    InputRules.amount(transaction.amount);
     await _transactions.save(transaction);
   }
 }

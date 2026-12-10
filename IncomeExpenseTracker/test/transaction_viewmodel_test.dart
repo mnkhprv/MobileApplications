@@ -62,6 +62,9 @@ void main() {
     test('money', () {
       expect(Formatters.money(2548), '\$ 2,548.00');
       expect(Formatters.money(11.99), '\$ 11.99');
+      // A negative balance keeps its sign instead of looking like money.
+      expect(Formatters.money(-35.96), '- \$ 35.96');
+      expect(Formatters.money(-0.001), '\$ 0.00');
     });
 
     test('relative date', () {

@@ -1,7 +1,8 @@
 import '../../domain/domain.dart';
 
 /// Use case: create a new account.
-/// Rules: a name is required and the password has at least 6 characters.
+/// Rules ([InputRules]): a real name, a valid e-mail, and a password of
+/// 6–64 characters with a letter and a digit.
 /// "One account per e-mail" is enforced by the [AuthRepo] (Firebase Auth).
 class RegisterService {
   RegisterService(this._auth);
@@ -13,12 +14,9 @@ class RegisterService {
     required String email,
     required String password,
   }) async {
-    if (fullName.trim().isEmpty) {
-      throw const DomainException('Нэрээ оруулна уу');
-    }
-    if (password.length < 6) {
-      throw const DomainException('Нууц үг хамгийн багадаа 6 тэмдэгт');
-    }
+    InputRules.fullName(fullName);
+    InputRules.email(email);
+    InputRules.newPassword(password);
     await _auth.register(
       fullName: fullName.trim(),
       email: email.trim(),

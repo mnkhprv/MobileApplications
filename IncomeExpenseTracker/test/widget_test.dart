@@ -111,7 +111,19 @@ void main() {
     expect(find.text('\$ 11.99'), findsOneWidget);
     expect(find.text('\$ 1.99'), findsOneWidget);
     expect(find.text('\$ 13.98'), findsOneWidget);
+    // Both methods are listed; Дебит карт is refused right here.
     expect(find.text('Дебит карт'), findsOneWidget);
+    expect(find.text('Түрийвч'), findsOneWidget);
+    await tester.tap(find.text('Дебит карт'));
+    await tester.pump();
+    await tester.tap(find.text('Төлөх'));
+    await tester.pumpAndSettle();
+    expect(find.text('Дебит картаар төлөх боломжгүй. Түрийвчээр төлнө үү'), findsOneWidget);
+    expect(find.text('Bill Details'), findsOneWidget); // did not move on
+    clearSnackBars();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Түрийвч'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Төлөх'));
     await tester.pumpAndSettle();
 
@@ -121,7 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Амжилттай Төлөгдлөө'), findsOneWidget);
     expect(find.text('Хийгдсэн'), findsOneWidget);
-    expect(find.text('Дебит карт'), findsOneWidget);
+    expect(find.text('Түрийвч'), findsOneWidget); // paid from the wallet
 
     // Back from the receipt goes straight to Wallet; the bill is gone and
     // the balance dropped by the total (11.99 + 1.99).
@@ -176,5 +188,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Түрийвч'), findsOneWidget);
     expect(find.text('\$ 64.02'), findsOneWidget); // 86.02 - 22.00
+
+    clearSnackBars();
+    // Rent (600) is far more than the 64.02 left: the payment is refused
+    // and nothing changes.
+    await tester.tap(find.text('Хүлээгдэж буй гүйлгээ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Байрны түрээс'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bill Details'), findsOneWidget);
+    await tester.tap(find.text('Төлөх'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Баталгаажуулах'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Үлдэгдэл хүрэлцэхгүй байна'), findsOneWidget);
+    expect(find.text('Амжилттай Төлөгдлөө'), findsNothing);
+    expect(find.text('Баталгаажуулах'), findsOneWidget); // still on confirm
+    clearSnackBars();
+    await tester.tap(find.bySemanticsLabel('Буцах'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Буцах'));
+    await tester.pumpAndSettle();
+    expect(find.text('Түрийвч'), findsOneWidget);
+    expect(find.text('\$ 64.02'), findsOneWidget);
+    expect(find.text('Байрны түрээс'), findsOneWidget); // still pending
   });
 }

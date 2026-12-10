@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../../business/services/add_bill_service.dart';
+import '../../../domain/domain.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../viewmodels/add_bill_viewmodel.dart';
@@ -75,11 +76,19 @@ class _AddBillScreenState extends State<AddBillScreen> {
   }
 
   Future<void> _pickDate(AddBillViewModel vm) async {
+    // Same range InputRules.dueDate accepts: today up to 5 years ahead.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final last = DateTime(
+      now.year + InputRules.maxYearsAhead,
+      now.month,
+      now.day,
+    );
     final picked = await showDatePicker(
       context: context,
-      initialDate: vm.date,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      initialDate: vm.date.isBefore(today) ? today : vm.date,
+      firstDate: today,
+      lastDate: last,
     );
     if (picked != null) vm.selectDate(picked);
   }
@@ -161,6 +170,8 @@ class _AddBillScreenState extends State<AddBillScreen> {
                 ),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                  // "1000000.00" is the longest valid amount.
+                  LengthLimitingTextInputFormatter(10),
                 ],
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _save(vm),

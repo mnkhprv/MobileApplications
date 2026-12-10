@@ -32,6 +32,15 @@ class PaymentCard {
     if (name.isEmpty) {
       throw const DomainException('Карт дээрх нэрээ оруулна уу');
     }
+    // Printed names on cards are at most 26 characters.
+    if (name.length > 26) {
+      throw const DomainException('Карт дээрх нэр 26 тэмдэгтээс хэтрэхгүй');
+    }
+    if (!RegExp(r"^\p{L}[\p{L} .'\-]*$", unicode: true).hasMatch(name)) {
+      throw const DomainException(
+        'Карт дээрх нэрэнд зөвхөн үсэг, зай, цэг, зураас орно',
+      );
+    }
 
     final digits = number.replaceAll(RegExp(r'\s'), '');
     if (!RegExp(r'^\d{16}$').hasMatch(digits) || !_passesLuhn(digits)) {
@@ -57,6 +66,10 @@ class PaymentCard {
       month + 1,
     ).isBefore(DateTime(now.year, now.month, now.day))) {
       throw const DomainException('Картын хугацаа дууссан байна');
+    }
+    // Cards are issued for a few years; 20+ years ahead is a typo.
+    if (year > now.year + 20) {
+      throw const DomainException('Дуусах хугацаа буруу байна');
     }
 
     return PaymentCard(

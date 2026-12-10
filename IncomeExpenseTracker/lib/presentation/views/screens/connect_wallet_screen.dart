@@ -211,6 +211,7 @@ class _ConnectWalletScreenState extends State<ConnectWalletScreen> {
           controller: _name,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
+          inputFormatters: [LengthLimitingTextInputFormatter(26)],
           style: fieldStyle,
           decoration: InputDecoration(
             labelText: 'КАРТ ДЭЭРХ НЭР',
@@ -287,6 +288,8 @@ class _ConnectWalletScreenState extends State<ConnectWalletScreen> {
                 textInputAction: TextInputAction.done,
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                  // "10000.00" is the largest top-up.
+                  LengthLimitingTextInputFormatter(8),
                 ],
                 onSubmitted: (_) => _submitCard(vm),
                 style: fieldStyle,

@@ -7,8 +7,16 @@ class LoginService {
 
   final AuthRepo _auth;
 
-  Future<User> execute({required String email, required String password}) =>
-      _auth.login(email: email.trim(), password: password);
+  /// Checks the input before asking Firebase, so a typo gets a clear message
+  /// instead of a failed sign-in attempt.
+  Future<User> execute({
+    required String email,
+    required String password,
+  }) async {
+    InputRules.email(email);
+    InputRules.loginPassword(password);
+    return _auth.login(email: email.trim(), password: password);
+  }
 
   Future<void> logout() => _auth.logout();
 

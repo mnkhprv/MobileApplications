@@ -12,7 +12,8 @@ class BillPaymentViewModel extends ChangeNotifier {
   final PayBillService _payBill;
   final Bill bill;
 
-  PaymentMethod _method = PaymentMethod.debitCard;
+  /// Bills are paid from the wallet, so that is picked from the start.
+  PaymentMethod _method = PaymentMethod.wallet;
   bool _isPaying = false;
   String? _errorMessage;
   BillReceipt? _receipt;
@@ -20,6 +21,13 @@ class BillPaymentViewModel extends ChangeNotifier {
   PaymentMethod get method => _method;
   bool get isPaying => _isPaying;
   String? get errorMessage => _errorMessage;
+
+  /// Why the chosen method cannot pay, or null if it can. Bill Details
+  /// checks this before moving on, so Дебит карт is refused right away
+  /// instead of on the confirm step.
+  String? get methodError => _method == PaymentMethod.debitCard
+      ? PayBillService.debitCardRefused
+      : null;
 
   /// Set once the payment succeeded.
   BillReceipt? get receipt => _receipt;

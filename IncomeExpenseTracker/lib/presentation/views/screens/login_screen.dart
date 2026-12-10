@@ -102,7 +102,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       controller: _password,
                       obscure: true,
                       textInputAction: TextInputAction.done,
-                      validator: Validators.password,
+                      validator: Validators.loginPassword,
                     ),
                   ],
                 ),

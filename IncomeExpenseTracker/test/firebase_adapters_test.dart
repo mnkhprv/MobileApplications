@@ -2,6 +2,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:income_expense_tracker/business/services/pay_bill_service.dart';
+import 'package:income_expense_tracker/business/services/top_up_wallet_service.dart';
 import 'package:income_expense_tracker/domain/domain.dart';
 import 'package:income_expense_tracker/infrastructure/repositories/firebase/firebase_auth_repo.dart';
 import 'package:income_expense_tracker/infrastructure/repositories/firebase/firestore_repos.dart';
@@ -119,15 +120,17 @@ void main() {
       final wallet = FirestoreWalletRepo(db, auth);
       final receipts = FirestoreReceiptRepo(db, auth);
       await wallet.saveCard(PaymentCard(id: 'c1', holderName: 'Bat', last4: '4242', expiryYear: 2028, expiryMonth: 1));
+      // A new account has $0: top up first, or the payment is refused.
+      await TopUpWalletService(wallet, transactions, clock: () => now).execute(cardId: 'c1', amount: 50);
 
-      final receipt = await PayBillService(FirestoreBillRepo(db, auth), transactions, wallet, receipts, clock: () => now)
-          .execute('bill-youtube', PaymentMethod.debitCard);
+      final receipt = await PayBillService(FirestoreBillRepo(db, auth), transactions, receipts, clock: () => now)
+          .execute('bill-youtube', PaymentMethod.wallet);
 
       final loaded = (await receipts.findByNumber(receipt.number))!;
       expect(loaded.billTitle, 'Youtube Premium');
       expect(loaded.total, closeTo(13.98, 1e-9));
-      expect(loaded.method, PaymentMethod.debitCard);
-      final expense = (await transactions.watchAll().first).single;
+      expect(loaded.method, PaymentMethod.wallet);
+      final expense = (await transactions.watchAll().first).singleWhere((t) => t.type == TransactionType.expense);
       expect(expense.receiptNumber, receipt.number);
     });
 

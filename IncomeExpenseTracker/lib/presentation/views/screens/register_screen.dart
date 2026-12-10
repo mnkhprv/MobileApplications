@@ -95,7 +95,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       s: s,
                       hint: 'Бүтэн нэрээ оруулна уу?',
                       controller: _name,
-                      validator: Validators.required,
+                      validator: Validators.fullName,
                     ),
                     SizedBox(height: 36 * s),
                     AuthTextField(
@@ -111,7 +111,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       hint: 'Нууц үгээ оруулаарай',
                       controller: _password,
                       obscure: true,
-                      validator: Validators.password,
+                      validator: Validators.newPassword,
                     ),
                     SizedBox(height: 36 * s),
                     AuthTextField(

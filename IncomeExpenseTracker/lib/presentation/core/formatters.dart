@@ -7,8 +7,12 @@ class Formatters {
   static final _money = NumberFormat('#,##0.00', 'en_US');
   static final _date = DateFormat('MMM d, y', 'en_US');
 
-  /// 2548 → "$ 2,548.00"
-  static String money(double value) => '\$ ${_money.format(value.abs())}';
+  /// 2548 → "$ 2,548.00", -35.96 → "- $ 35.96".
+  /// Keeps the minus sign: a negative balance must never look positive.
+  static String money(double value) {
+    final text = '\$ ${_money.format(value.abs())}';
+    return (value * 100).round() < 0 ? '- $text' : text;
+  }
 
   /// Income → "+ $ 850.00", expense → "- $ 85.00"
   static String signedMoney(Transaction t) =>

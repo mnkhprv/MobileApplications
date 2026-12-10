@@ -134,15 +134,27 @@ class BillDetailsScreen extends StatelessWidget {
             child: GradientPillButton(
               s: s,
               label: 'Төлөх',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  settings: const RouteSettings(name: BillConfirmScreen.route),
-                  builder: (_) => ChangeNotifierProvider.value(
-                    value: vm,
-                    child: const BillConfirmScreen(),
+              onPressed: () {
+                // Дебит карт is listed but cannot pay: say so here.
+                final refused = vm.methodError;
+                if (refused != null) {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(content: Text(refused)));
+                  return;
+                }
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(
+                      name: BillConfirmScreen.route,
+                    ),
+                    builder: (_) => ChangeNotifierProvider.value(
+                      value: vm,
+                      child: const BillConfirmScreen(),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ],

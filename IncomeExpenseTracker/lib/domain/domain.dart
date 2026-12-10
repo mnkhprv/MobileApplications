@@ -5,6 +5,7 @@ library;
 
 export 'entity/bill.dart';
 export 'entity/domain_exception.dart';
+export 'entity/input_rules.dart';
 export 'entity/payment.dart';
 export 'entity/payment_card.dart';
 export 'entity/transaction.dart';
