@@ -52,6 +52,17 @@ class LeitnerTest {
     }
 
     @Test
+    fun correctAnswerOnNotDueCardDoesNotPromote() {
+        val practised = card(box = 2, lastReviewed = now)
+        assertEquals(practised, Leitner.grade(practised, correct = true, now = now))
+        assertEquals(3, Leitner.grade(card(box = 2, lastReviewed = now - 2 * day), true, now).box)
+        assertEquals(2, Leitner.grade(card(box = 1, lastReviewed = null), true, now).box)
+        val missed = Leitner.grade(practised, correct = false, now = now)
+        assertEquals(1, missed.box)
+        assertTrue(missed.needsReview)
+    }
+
+    @Test
     fun needsReviewAndLowerBoxesComeFirst() {
         val cards = listOf(
             card(id = 1, box = 2, lastReviewed = now - 5 * day),

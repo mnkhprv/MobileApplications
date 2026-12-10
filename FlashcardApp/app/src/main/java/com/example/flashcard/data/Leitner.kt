@@ -25,6 +25,18 @@ object Leitner {
         lastReviewed = now,
     )
 
+    /**
+     * Хариултыг Leitner дүрмээр үнэлнэ.
+     * Зөв хариулт зөвхөн давтах хугацаа нь болсон картыг дараагийн хайрцаг руу шилжүүлнэ.
+     * Хугацаа нь болоогүй картыг ("Бүгдийг судлах" дасгал) зөв хариулбал карт хэвээр үлдэнэ:
+     * хайрцаг ч, давтах хугацаа ч өөрчлөгдөхгүй. Буруу хариулт үргэлж 1-р хайрцаг руу буцаана.
+     */
+    fun grade(card: Card, correct: Boolean, now: Long): Card = when {
+        !correct -> onIncorrect(card, now)
+        isDue(card, now) -> onCorrect(card, now)
+        else -> card
+    }
+
     fun onIncorrect(card: Card, now: Long): Card = card.copy(
         box = FIRST_BOX,
         needsReview = true,

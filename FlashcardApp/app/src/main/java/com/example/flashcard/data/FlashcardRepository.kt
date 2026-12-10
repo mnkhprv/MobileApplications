@@ -109,7 +109,7 @@ class FlashcardRepository(
 
     /** Хариултыг Leitner дүрмээр бүртгэж, картын ахиц болон багцын lastStudied-ийг хадгална. */
     suspend fun recordAnswer(card: Card, correct: Boolean, now: Long = System.currentTimeMillis()) {
-        val updated = if (correct) Leitner.onCorrect(card, now) else Leitner.onIncorrect(card, now)
+        val updated = Leitner.grade(card, correct, now)
         db.withTransaction {
             cardDao.updateProgress(updated.id, updated.box, updated.needsReview, updated.lastReviewed)
             deckDao.updateLastStudied(card.deckId, now)
